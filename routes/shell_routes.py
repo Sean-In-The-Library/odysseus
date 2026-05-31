@@ -4,8 +4,12 @@ import asyncio
 import json
 import logging
 import os
-import pty
-import fcntl
+try:
+    import pty
+    import fcntl
+except ImportError:  # Windows — PTY streaming unavailable; plain shell exec still works
+    pty = None
+    fcntl = None
 import shlex
 import shutil
 import uuid
@@ -97,6 +101,10 @@ async def _exec_shell(command: str, timeout: int = EXEC_TIMEOUT) -> Dict[str, An
 
 async def _generate_pty(cmd: str, timeout: int, request: Request):
     """Run command in a pseudo-TTY so tqdm/progress bars work natively."""
+    if pty is None:  # Windows has no pty/fcntl — caller should use non-PTY exec
+        yield f"data: {json.dumps({'stream': 'stderr', 'data': 'PTY shell is not supported on Windows.'})}\n\n"
+        yield f"data: {json.dumps({'exit_code': -1})}\n\n"
+        return
     loop = asyncio.get_event_loop()
     master_fd, slave_fd = pty.openpty()
 
